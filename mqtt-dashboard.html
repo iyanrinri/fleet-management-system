@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+    <title>Fleet Management - Live Dashboard</title>
+    <script
+            src="https://cdnjs.cloudflare.com/ajax/libs/paho-mqtt/1.0.1/mqttws31.min.js"
+            type="text/javascript"
+    ></script>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            margin: 0;
+            padding: 10px;
+            background-color: #f0f2f5;
+            color: #333;
+            font-size: 13px;
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            font-size: 1.2rem;
+            color: #1a202c;
+        }
+
+        .status {
+            margin-bottom: 10px;
+            padding: 5px 10px;
+            border-radius: 4px;
+            background: #e2e8f0;
+            display: inline-block;
+            font-size: 0.85em;
+            font-weight: 600;
+        }
+
+        .status.connected {
+            background: #c6f6d5;
+            color: #22543d;
+        }
+
+        .status.disconnected {
+            background: #fed7d7;
+            color: #822727;
+        }
+
+        #vehicles {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+
+        .card {
+            background: white;
+            padding: 10px;
+            border-radius: 6px;
+            box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+            border: 1px solid #e2e8f0;
+        }
+
+        .card h3 {
+            margin: 0 0 8px 0;
+            color: #2b6cb0;
+            border-bottom: 1px solid #edf2f7;
+            padding-bottom: 5px;
+            font-size: 1.1em;
+        }
+
+        .info-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 4px;
+            font-size: 0.9em;
+        }
+
+        .label {
+            font-weight: 600;
+            color: #718096;
+        }
+
+        .value.latlon {
+            font-family: 'Consolas', monospace;
+            color: #d53f8c;
+            font-size: 0.9em;
+        }
+
+        .timestamp {
+            font-size: 0.8em;
+            color: #a0aec0;
+            text-align: right;
+            margin-top: 5px;
+        }
+
+        .btn-group {
+            margin-top: 8px;
+            display: flex;
+            gap: 5px;
+        }
+
+        .btn {
+            padding: 4px 8px;
+            border: none;
+            border-radius: 3px;
+            cursor: pointer;
+            color: white;
+            font-size: 0.75em;
+            font-weight: 500;
+        }
+
+        .btn-blue {
+            background: #3182ce;
+        }
+
+        .btn-green {
+            background: #38a169;
+        }
+
+        .btn:hover {
+            opacity: 0.9;
+        }
+
+        /* Log Styling */
+        .log-container {
+            display: flex;
+            gap: 10px;
+            height: calc(100vh - 300px); /* Fill remaining height */
+            min-height: 200px;
+        }
+
+        .panel {
+            flex: 1;
+            background: #1a202c;
+            color: #e2e8f0;
+            border-radius: 6px;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            border: 1px solid #2d3748;
+        }
+
+        .panel-header {
+            position: sticky;
+            top: 0;
+            background: #2d3748;
+            padding: 5px 10px;
+            font-weight: bold;
+            font-size: 0.85em;
+            border-bottom: 1px solid #4a5568;
+            z-index: 10;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        .panel-content {
+            padding: 5px;
+        }
+
+        .log-entry {
+            margin-bottom: 5px;
+            border-bottom: 1px solid #2d3748;
+            padding-bottom: 5px;
+            font-size: 0.8em;
+            font-family: 'Consolas', monospace;
+            line-height: 1.3;
+        }
+
+        .log-entry:last-child {
+            border-bottom: none;
+        }
+
+        .log-header {
+            margin-bottom: 2px;
+            display: flex;
+            gap: 10px;
+            align-items: baseline;
+        }
+
+        .log-topic {
+            color: #ecc94b;
+            font-weight: bold;
+        }
+
+        .log-time {
+            color: #718096;
+            font-size: 0.9em;
+        }
+
+        .log-body {
+            white-space: pre-wrap;
+            word-break: break-all;
+            color: #cbd5e0;
+            padding-left: 0;
+        }
+
+        #api-output {
+            margin: 0;
+            font-family: 'Consolas', monospace;
+            font-size: 0.8em;
+            white-space: pre-wrap;
+            padding: 5px;
+        }
+
+        /* JSON Syntax Highlighting */
+        .json-key {
+            color: #63b3ed;
+        }
+
+        .json-string {
+            color: #f6ad55;
+        }
+
+        .json-number {
+            color: #9ae6b4;
+        }
+
+        .json-boolean {
+            color: #b794f4;
+        }
+
+        .json-null {
+            color: #fc8181;
+        }
+    </style>
+</head>
+<body>
+<div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px;">
+    <h1>Fleet Monitor</h1>
+    <div id="connectionStatus" class="status disconnected">Disconnected</div>
+</div>
+
+<div id="vehicles">
+</div>
+
+<div class="log-container">
+    <div class="panel">
+        <div class="panel-header">
+            <span style="color:#ecc94b">MQTT Feed</span>
+        </div>
+        <div class="panel-content" id="mqtt-messages"></div>
+    </div>
+
+    <div class="panel">
+        <div class="panel-header">
+            <span style="color:#48bb78">API Response Log</span>
+        </div>
+        <div class="panel-content">
+            <pre id="api-output">Click a button to test API</pre>
+        </div>
+    </div>
+</div>
+
+<script>
+    const BROKER_HOST = "localhost";
+    const BROKER_PORT = 9001;
+    const API_HOST = "http://localhost:8080";
+    const CLIENT_ID = "web_monitor_" + new Date().getTime();
+
+    const client = new Paho.MQTT.Client(
+        BROKER_HOST,
+        Number(BROKER_PORT),
+        CLIENT_ID
+    );
+
+    client.onConnectionLost = onConnectionLost;
+    client.onMessageArrived = onMessageArrived;
+
+    console.log("Connecting to MQTT Broker...");
+    client.connect({
+        onSuccess: onConnect,
+        onFailure: onFailure,
+        useSSL: false,
+    });
+
+    function onConnect() {
+        console.log("Connected!");
+        updateStatus(true);
+        // Subscribe to all vehicle locations using +
+        client.subscribe("/fleet/vehicle/+/location");
+    }
+
+    function onFailure(responseObject) {
+        console.log("Connection Failed: " + responseObject.errorMessage);
+        updateStatus(false);
+    }
+
+    function onConnectionLost(responseObject) {
+        if (responseObject.errorCode !== 0) {
+            console.log("Connection Lost: " + responseObject.errorMessage);
+        }
+        updateStatus(false);
+    }
+
+    function onMessageArrived(message) {
+        logMqttMessage(message.destinationName, message.payloadString);
+        try {
+            const data = JSON.parse(message.payloadString);
+            updateVehicleCard(data);
+        } catch (e) {
+            console.error("Error parsing JSON", e);
+        }
+    }
+
+    // UI Helpers
+    function updateStatus(isConnected) {
+        const el = document.getElementById("connectionStatus");
+        if (isConnected) {
+            el.textContent = "Connected to Broker";
+            el.className = "status connected";
+        } else {
+            el.textContent = "Disconnected";
+            el.className = "status disconnected";
+        }
+    }
+
+    function updateVehicleCard(data) {
+        const container = document.getElementById("vehicles");
+        let card = document.getElementById("card-" + data.vehicle_id);
+
+        const lastSeen = new Date(data.timestamp * 1000).toLocaleTimeString();
+        const name = data.name || "Unknown Vehicle";
+        const type = data.type || "N/A";
+        const plate = data.license_plate || data.vehicle_id;
+
+        const htmlContent = `
+                <h3>${name} <span style="font-size:0.6em; color:#666">(${
+            data.vehicle_id
+        })</span></h3>
+                <div class="info-row"><span class="label">Type:</span> <span class="value">${type}</span></div>
+                <div class="info-row"><span class="label">Plate:</span> <span class="value">${plate}</span></div>
+                <div class="info-row"><span class="label">Location:</span> <span class="value latlon">${data.latitude.toFixed(
+            6
+        )}, ${data.longitude.toFixed(6)}</span></div>
+                <div class="timestamp">Last update: ${lastSeen}</div>
+                <div class="btn-group">
+                    <button class="btn btn-blue" onclick="checkApiLocation('${data.vehicle_id}')">GET Location (DB)</button>
+                    <button class="btn btn-green" onclick="checkApiHistory('${data.vehicle_id}')">GET History (DB)</button>
+                </div>
+            `;
+
+        if (!card) {
+            card = document.createElement("div");
+            card.id = "card-" + data.vehicle_id;
+            card.className = "card";
+            container.appendChild(card);
+        }
+        card.innerHTML = htmlContent;
+
+        card.style.backgroundColor = "#e8f0fe";
+        setTimeout(() => {
+            card.style.backgroundColor = "white";
+        }, 300);
+    }
+
+    async function checkApiLocation(vehicleId) {
+        showApiResult(`Fetching last location for ${vehicleId}...`);
+        try {
+            const res = await fetch(`${API_HOST}/vehicles/${vehicleId}/location`);
+            const json = await res.json();
+            showApiResult({
+                endpoint: `/vehicles/${vehicleId}/location`,
+                status: res.status,
+                data: json
+            });
+        } catch (e) {
+            showApiResult(`Error fetching API: ${e.message}`);
+        }
+    }
+
+    async function checkApiHistory(vehicleId) {
+        showApiResult(`Fetching history for ${vehicleId}...`);
+        const end = Math.floor(Date.now() / 1000);
+        const start = end - 3600;
+        try {
+            const res = await fetch(`${API_HOST}/vehicles/${vehicleId}/history?start=${start}&end=${end}`);
+            const json = await res.json();
+            showApiResult({
+                endpoint: `/vehicles/${vehicleId}/history (Last 1h)`,
+                status: res.status,
+                count: json ? json.length : 0,
+                data: json
+            });
+        } catch (e) {
+            showApiResult(`Error fetching API: ${e.message}`);
+        }
+    }
+
+    function showApiResult(jsonOrText) {
+        const output = document.getElementById("api-output");
+        if (typeof jsonOrText === 'string') {
+            try {
+                const parsed = JSON.parse(jsonOrText);
+                output.innerHTML = syntaxHighlight(JSON.stringify(parsed, null, 2));
+            } catch (e) {
+                output.textContent = jsonOrText;
+            }
+        } else {
+            output.innerHTML = syntaxHighlight(JSON.stringify(jsonOrText, null, 2));
+        }
+    }
+
+    function logMqttMessage(topic, payload) {
+        const container = document.getElementById("mqtt-messages");
+        const div = document.createElement("div");
+        div.className = "log-entry";
+
+        const time = new Date().toLocaleTimeString();
+        let formattedPayload = payload;
+
+        try {
+            const json = JSON.parse(payload);
+            formattedPayload = syntaxHighlight(JSON.stringify(json, null, 2));
+        } catch (e) {
+            console.log(e)
+        }
+
+        div.innerHTML = `
+            <div class="log-header">
+                <span class="log-topic">${topic}</span>
+                <span class="log-time">${time}</span>
+            </div>
+            <div class="log-body">${formattedPayload}</div>
+          `;
+
+        container.prepend(div);
+
+        if (container.children.length > 50) {
+            container.removeChild(container.lastChild);
+        }
+    }
+
+    function syntaxHighlight(json) {
+        json = json.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+        return json.replace(/("(\\u[a-zA-Z0-9]{4}|\\[^u]|[^\\"])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g, function (match) {
+            var cls = 'json-number';
+            if (/^"/.test(match)) {
+                if (/:$/.test(match)) {
+                    cls = 'json-key';
+                } else {
+                    cls = 'json-string';
+                }
+            } else if (/true|false/.test(match)) {
+                cls = 'json-boolean';
+            } else if (/null/.test(match)) {
+                cls = 'json-null';
+            }
+            return '<span class="' + cls + '">' + match + '</span>';
+        });
+    }
+</script>
+</body>
+</html>

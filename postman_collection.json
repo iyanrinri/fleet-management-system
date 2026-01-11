@@ -1,0 +1,80 @@
+{
+  "info": {
+    "_postman_id": "fleet-management-system",
+    "name": "Fleet Management System",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Get All Vehicles",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/vehicles",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8080",
+          "path": ["vehicles"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Last Location",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/vehicles/B1234XYZ/location",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8080",
+          "path": ["vehicles", "B1234XYZ", "location"]
+        }
+      },
+      "response": []
+    },
+    {
+      "name": "Get Location History",
+      "request": {
+        "method": "GET",
+        "header": [],
+        "url": {
+          "raw": "http://localhost:8080/vehicles/B1234XYZ/history?start={{start_time}}&end={{end_time}}",
+          "protocol": "http",
+          "host": ["localhost"],
+          "port": "8080",
+          "path": ["vehicles", "B1234XYZ", "history"],
+          "query": [
+            {
+              "key": "start",
+              "value": "{{start_time}}",
+              "description": "Unix Timestamp Start"
+            },
+            {
+              "key": "end",
+              "value": "{{end_time}}",
+              "description": "Unix Timestamp End"
+            }
+          ]
+        }
+      },
+      "response": []
+    }
+  ],
+  "event": [
+    {
+      "listen": "prerequest",
+      "script": {
+        "type": "text/javascript",
+        "exec": [
+          "// Set start time to 1 hour ago",
+          "const now = Math.floor(Date.now() / 1000);",
+          "pm.environment.set(\"end_time\", now);",
+          "pm.environment.set(\"start_time\", now - 3600);"
+        ]
+      }
+    }
+  ]
+}

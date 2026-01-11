@@ -1,0 +1,28 @@
+# Binaries
+main
+*.exe
+*.test
+*.out
+/tmp/*
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+# OS specific
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Dependency directories (if using vendor)
+vendor/
+
+# Mosquitto data and logs
+mosquitto/data/*
+mosquitto/log/*
+!mosquitto/data/.gitkeep
+!mosquitto/log/.gitkeep
+
+# Environment files
+.env
